@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "amoled-black",
+  "name": "AMOLED Black",
+  "description": "True black for OLED screens and the lowest visual load.",
+  "author": "LinuXperience",
+  "order": 70,
+  "mode": "dark",
+  "accent": "#00D1B2",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFit": "fill",
+  "iconPack": "",
+  "cursorPack": "linux-dark",
+  "dock": {
+    "position": "bottom",
+    "iconSize": 40,
+    "opacity": 1.0,
+    "autoHide": false,
+    "style": "centered"
+  },
+  "typography": {
+    "uiFont": "Segoe UI",
+    "monoFont": "Cascadia Mono",
+    "uiSize": 14
+  }
+}

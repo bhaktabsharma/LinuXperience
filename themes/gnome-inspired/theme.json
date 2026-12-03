@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "gnome-inspired",
+  "name": "GNOME-inspired",
+  "description": "Soft light colours, centered bottom dock.",
+  "author": "LinuXperience",
+  "order": 30,
+  "mode": "light",
+  "accent": "#3584E4",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFit": "fill",
+  "iconPack": "",
+  "cursorPack": "linux-light",
+  "dock": {
+    "position": "bottom",
+    "iconSize": 52,
+    "opacity": 0.9,
+    "autoHide": false,
+    "style": "centered"
+  },
+  "typography": {
+    "uiFont": "Segoe UI",
+    "monoFont": "Cascadia Mono",
+    "uiSize": 14
+  }
+}

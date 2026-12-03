@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "kde-inspired",
+  "name": "KDE-inspired",
+  "description": "Breeze-style blue shards with a full-width bottom panel.",
+  "author": "LinuXperience",
+  "order": 40,
+  "mode": "dark",
+  "accent": "#3DAEE9",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFit": "fill",
+  "iconPack": "",
+  "cursorPack": "linux-dark",
+  "dock": {
+    "position": "bottom",
+    "iconSize": 36,
+    "opacity": 0.9,
+    "autoHide": false,
+    "style": "taskbar"
+  },
+  "typography": {
+    "uiFont": "Segoe UI",
+    "monoFont": "Cascadia Mono",
+    "uiSize": 14
+  }
+}

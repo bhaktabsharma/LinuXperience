@@ -1,0 +1,238 @@
+name: Release (signed)
+
+# OPTIONAL. This is the only workflow that ever touches a signing certificate.
+#
+# SIGNING STATUS: NOT CONFIGURED (no signing certificate or CI secrets are configured yet).
+# STATUS: NOT RUN. Written without access to GitHub Actions, a Windows machine, Inno Setup or a code-signing certificate. Nothing in it has
+# produced a signed file yet. The first run must be watched, and its output checked by hand (documentation/RELEASE_CHECKLIST.md).
+#
+# It runs when (a) a 'v*' tag is pushed AND the repository variable LX_SIGNING_ENABLED is 'true', or (b) a maintainer starts it manually
+# ("Run workflow", choosing the TAG as the ref). When the variable is not 'true', release.yml makes an unsigned, clearly labelled pre-release instead.
+#
+# One-time setup (documentation/SIGNING.md has the details):
+#   * Environment 'release-signing' with required reviewers, restricted to release tags, holding the secrets
+#       LX_SIGN_PFX_BASE64  (the .pfx file, base64)   LX_SIGN_PASSWORD  (its password)
+#   * Repository variables: LX_SIGNING_ENABLED = true, LX_SIGN_EXPECTED_THUMBPRINT = <thumbprint of the certificate; public information>,
+#     optionally LX_SIGN_TIMESTAMP_URL.
+# The private key never appears in the repository, in a command line or in a log. The workflow refuses to produce a "signed" release unless every
+# LinuXperience executable and library, the installers and the uninstaller verify as signed by exactly that certificate, with a timestamp.
+#
+# A valid signature is necessary for Windows Smart App Control, but it does not guarantee that Smart App Control will run the software:
+# documentation/SMART_APP_CONTROL.md.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-release:
+    name: Build, sign, verify, check the installer, draft a SIGNED release
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.LX_SIGNING_ENABLED == 'true' }}
+    runs-on: windows-latest
+    environment: release-signing
+    permissions:
+      contents: write       # create the draft release
+      id-token: write       # build provenance (sigstore)
+      attestations: write
+    steps:
+      - name: Refuse anything that is not a release tag, and refuse a missing certificate before building
+        shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          PFX_PRESENT: ${{ secrets.LX_SIGN_PFX_BASE64 != '' }}
+          PASSWORD_PRESENT: ${{ secrets.LX_SIGN_PASSWORD != '' }}
+          THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+        run: |
+          if ($env:REF_TYPE -ne 'tag' -or $env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "Run this workflow from a release tag such as v0.8.0 (got $env:REF_TYPE '$env:TAG')." }
+          if ($env:PFX_PRESENT -ne 'true' -or $env:PASSWORD_PRESENT -ne 'true') { throw "The secrets LX_SIGN_PFX_BASE64 and LX_SIGN_PASSWORD are not available to this job. Configure them in the 'release-signing' environment (documentation/SIGNING.md). No unsigned file is published by this workflow." }
+          if (-not $env:THUMBPRINT) { throw 'The repository variable LX_SIGN_EXPECTED_THUMBPRINT is not set. It pins WHICH certificate may sign a release.' }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: The tag must match the version in Directory.Build.props
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Select-Object -First 1
+          if ($env:TAG -ne "v$v") { throw "Tag $env:TAG does not match version $v." }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Not pinned: Chocolatey installs the current Inno Setup 6. Pinning a version and its checksum is an open item (see SECURITY_AUDIT_V080.md).
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      # The ONLY step that receives the certificate. build.ps1 -Release imports it into the runner user's certificate store (not exportable, never
+      # written to disk, never on a command line), signs, verifies, builds the installers (Inno signs setup AND uninstaller) and removes the certificate.
+      - name: Build, test, sign and verify (-Release)
+        shell: pwsh
+        env:
+          LX_SIGN_PFX_BASE64: ${{ secrets.LX_SIGN_PFX_BASE64 }}
+          LX_SIGN_PASSWORD: ${{ secrets.LX_SIGN_PASSWORD }}
+          LX_SIGN_EXPECTED_THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+          LX_SIGN_TIMESTAMP_URL: ${{ vars.LX_SIGN_TIMESTAMP_URL }}
+        run: |
+          ./scripts/build.ps1 -Configuration Release -SelfContained -Release *>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { throw 'Build script failed.' }
+          Copy-Item build.log "artifacts/LinuXperience-v$env:VERSION-BuildLog.txt"
+
+      - name: Remove the signing certificate from the runner (the build script also does this)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+        run: |
+          . ./scripts/lib/signing.ps1
+          if ($env:THUMBPRINT) { Remove-LxSigningCertificate -Imported ([pscustomobject]@{ Thumbprint = (ConvertTo-LxThumbprint $env:THUMBPRINT); AddedByUs = $true }) }
+
+      # Independent of the build script: look at the files that will actually be published, as a user would receive them.
+      - name: Independent signature verification of the published files (portable zip and installers)
+        shell: pwsh
+        env:
+          LX_SIGN_EXPECTED_THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+        run: |
+          $v = $env:VERSION
+          $zipFolder = Join-Path $env:RUNNER_TEMP 'portable-verify'
+          Expand-Archive -LiteralPath "artifacts/LinuXperience-v$v-Portable.zip" -DestinationPath $zipFolder -Force
+          ./scripts/verify-signatures.ps1 -Path $zipFolder -Mode Release -OutJson artifacts/signature-report-portable.json
+          if ($LASTEXITCODE -ne 0) { throw 'The portable zip is not validly signed.' }
+          $installers = @(Get-ChildItem artifacts/installer -Filter *.exe | ForEach-Object { $_.FullName })
+          if ($installers.Count -eq 0) { throw 'No installer was built; a release needs one.' }
+          ./scripts/verify-signatures.ps1 -Path $installers -Mode Release -OutJson artifacts/signature-report-installers.json
+          if ($LASTEXITCODE -ne 0) { throw 'An installer is not validly signed.' }
+
+      # Version 6.3.2 is the latest tag of the tool's repository when this was written. NOT VERIFIED: confirm the NuGet package and flags on first run.
+      - name: Software Bill of Materials (CycloneDX)
+        shell: pwsh
+        run: |
+          dotnet tool install --global CycloneDX --version 6.3.2
+          dotnet cyclonedx LinuXperience.sln --output artifacts --filename "LinuXperience-v$env:VERSION-SBOM.json" --json
+          if (-not (Test-Path "artifacts/LinuXperience-v$env:VERSION-SBOM.json")) { throw 'SBOM was not produced.' }
+
+      - name: Fetch the previous release's installer (for the upgrade check)
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_TAG: ${{ github.ref_name }}
+        run: |
+          New-Item -ItemType Directory previous -Force | Out-Null
+          $found = ''
+          $tags = @(gh release list --exclude-drafts --exclude-pre-releases --limit 5 --json tagName --jq '.[].tagName' 2>$null)
+          foreach ($t in $tags) {
+            if (-not $t -or $t -eq $env:THIS_TAG) { continue }
+            gh release download $t --pattern '*Setup-SelfContained*.exe' --dir previous 2>$null
+            $f = Get-ChildItem previous -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) { $found = $f.FullName; Write-Host "Previous installer: $($f.Name) from $t"; break }
+          }
+          if (-not $found) { Write-Host '::notice::No previous release installer was found. The upgrade-from-previous check will be reported as SKIPPED.' }
+          "path=$found" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # Installs, starts, upgrades, uninstalls and purges on this disposable runner, expecting valid signatures on the setup file, every installed
+      # file and the generated uninstaller.
+      - name: Release checks (install, startup, upgrade, uninstall, restore, file preservation, signatures)
+        shell: pwsh
+        env:
+          PREVIOUS_INSTALLER: ${{ steps.previous.outputs.path }}
+          LX_SIGN_EXPECTED_THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+        run: |
+          ./scripts/release-checks.ps1 -Installer "artifacts/installer/LinuXperience-v$env:VERSION-Setup-SelfContained.exe" -PreviousInstaller $env:PREVIOUS_INSTALLER -ExpectSigned
+
+      - name: Collect the evidence and write the release notes
+        shell: pwsh
+        env:
+          THUMBPRINT: ${{ vars.LX_SIGN_EXPECTED_THUMBPRINT }}
+        run: |
+          Copy-Item artifacts/test-results/junit.xml "artifacts/LinuXperience-v$env:VERSION-TestResults.xml"
+          Copy-Item artifacts/release-checks/release-checks.json "artifacts/LinuXperience-v$env:VERSION-ReleaseChecks.json"
+          Copy-Item artifacts/signature-report-installers.json "artifacts/LinuXperience-v$env:VERSION-SignatureReport.json"
+          $status = Get-Content artifacts/BUILD_STATUS.json -Raw | ConvertFrom-Json
+          if (-not $status.signed) { throw 'BUILD_STATUS does not say signed.' }
+          $t = $status.tests
+          $lines = @(
+            '## Signed release',
+            '',
+            ('Every LinuXperience executable and library, both installers and the uninstaller were signed with certificate thumbprint `{0}` and the signatures were verified (valid, timestamped, RSA) before this draft was created.' -f $env:THUMBPRINT),
+            '',
+            '**A valid signature is necessary for Windows Smart App Control but is not a guarantee that Smart App Control, SmartScreen, an enterprise policy or antivirus software will allow it to run.** See documentation/SMART_APP_CONTROL.md.',
+            '',
+            ('Automated tests on a clean Windows runner: discovered {0}, passed {1}, failed {2}, skipped {3}.' -f $t.discovered, $t.passed, $t.failed, $t.skipped),
+            'Installer checks (install, startup, upgrade, uninstall, restore): see LinuXperience-v' + $env:VERSION + '-ReleaseChecks.json. Skipped checks were not run.',
+            'Verify downloads with SHA256SUMS.txt and with the Windows file Properties > Digital Signatures tab.',
+            ''
+          )
+          $lines -join "`n" | Set-Content -LiteralPath artifacts/RELEASE_NOTES.md -Encoding utf8
+
+      - name: Validate the release files
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $v = $env:VERSION
+          $need = @("LinuXperience-v$v-Portable.zip", "LinuXperience-v$v-Source.zip",
+                    "installer/LinuXperience-v$v-Setup.exe", "installer/LinuXperience-v$v-Setup-SelfContained.exe",
+                    "SHA256SUMS.txt", "SIGNING_STATUS.txt", "BUILD_STATUS.json", "RELEASE_NOTES.md",
+                    "LinuXperience-v$v-SBOM.json", "LinuXperience-v$v-TestResults.xml", "LinuXperience-v$v-ReleaseChecks.json", "LinuXperience-v$v-SignatureReport.json")
+          foreach ($n in $need) {
+            $p = Join-Path artifacts $n
+            if (-not (Test-Path $p)) { throw "Missing release file: $n" }
+            if ((Get-Item $p).Length -le 0) { throw "Empty release file: $n" }
+          }
+          if (Get-ChildItem artifacts -Recurse -File | Where-Object { $_.Name -like '*UNSIGNED*' }) { throw 'An UNSIGNED file is present in a signed release.' }
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "artifacts/LinuXperience-v$v-Portable.zip"))
+          try { if (-not ($zip.Entries | Where-Object { $_.Name -eq 'LinuXperience.exe' })) { throw 'Portable zip has no LinuXperience.exe.' } } finally { $zip.Dispose() }
+          if ((Get-Item "artifacts/installer/LinuXperience-v$v-Setup.exe").Length -lt 1MB) { throw 'Setup is suspiciously small.' }
+          $status = Get-Content artifacts/BUILD_STATUS.json -Raw | ConvertFrom-Json
+          if ($status.channel -ne 'release' -or -not $status.signed) { throw 'The recorded build is not a signed release build.' }
+          if ($status.tests.status -ne 'passed' -or $status.tests.discovered -le 0) { throw 'The recorded test result is not a pass.' }
+          Get-Content artifacts/SIGNING_STATUS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-evidence-signed
+          path: |
+            artifacts/test-results
+            artifacts/release-checks
+            artifacts/BUILD_STATUS.json
+            artifacts/SIGNING_STATUS.txt
+            artifacts/signature-report-portable.json
+            artifacts/signature-report-installers.json
+          if-no-files-found: warn
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/LinuXperience-v*.zip
+            artifacts/installer/LinuXperience-v*.exe
+
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          draft: true
+          name: ${{ github.ref_name }}
+          body_path: artifacts/RELEASE_NOTES.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/LinuXperience-v*-Portable.zip
+            artifacts/LinuXperience-v*-Source.zip
+            artifacts/installer/LinuXperience-v*-Setup.exe
+            artifacts/installer/LinuXperience-v*-Setup-SelfContained.exe
+            artifacts/SHA256SUMS.txt
+            artifacts/SIGNING_STATUS.txt
+            artifacts/BUILD_STATUS.json
+            artifacts/LinuXperience-v*-SBOM.json
+            artifacts/LinuXperience-v*-BuildLog.txt
+            artifacts/LinuXperience-v*-TestResults.xml
+            artifacts/LinuXperience-v*-ReleaseChecks.json
+            artifacts/LinuXperience-v*-SignatureReport.json

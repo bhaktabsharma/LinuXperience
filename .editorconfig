@@ -1,0 +1,30 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{cs,csproj,props,json,yml,yaml,xaml}]
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.ps1]
+indent_size = 4
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:suggestion
+dotnet_sort_system_directives_first = true
+
+# Static analysis: these security rules fail the build. They are a deliberate short list so that a new warning
+# category cannot break the Windows projects (which could not be compiled while this was written) by surprise.
+dotnet_diagnostic.CA2100.severity = error   # SQL built from strings
+dotnet_diagnostic.CA3075.severity = error   # insecure XML processing
+dotnet_diagnostic.CA5350.severity = error   # weak cryptographic algorithm (SHA-1, 3DES)
+dotnet_diagnostic.CA5351.severity = error   # broken cryptographic algorithm (MD5, DES)
+dotnet_diagnostic.CA5359.severity = error   # certificate validation disabled
+dotnet_diagnostic.CA5364.severity = error   # deprecated TLS/SSL protocols
+dotnet_diagnostic.CA5386.severity = error   # hard-coded SecurityProtocolType value

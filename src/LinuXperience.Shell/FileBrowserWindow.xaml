@@ -1,0 +1,101 @@
+<Window x:Class="LinuXperience.Shell.FileBrowserWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LinuXperience Files (browse only)" Width="1000" Height="660" MinWidth="720" MinHeight="420"
+        WindowStartupLocation="CenterScreen" Background="#12151B" Foreground="#E8EAEE"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Closed="OnWindowClosed">
+    <Window.Resources>
+        <Style x:Key="CompactItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style x:Key="TileItem" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Padding" Value="6,4" />
+        </Style>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+        <DataTemplate x:Key="PlaceTemplate">
+            <TextBlock Text="{Binding Name}" Foreground="#E8EAEE" TextTrimming="CharacterEllipsis" />
+        </DataTemplate>
+        <DataTemplate x:Key="ListTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="160" />
+                </Grid.ColumnDefinitions>
+                <Image Grid.Column="0" Source="{Binding Icon}" Width="20" Height="20" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="#E8EAEE" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding SizeText}" Foreground="#8D96A5" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12.5" />
+                <TextBlock Grid.Column="3" Text="{Binding ModifiedText}" Foreground="#8D96A5" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="12.5" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="GridTemplate">
+            <StackPanel Width="96" ToolTip="{Binding Name}">
+                <Image Source="{Binding Icon}" Width="40" Height="40" Margin="0,4,0,6" />
+                <TextBlock Text="{Binding Name}" Foreground="#E8EAEE" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                           MaxHeight="36" TextAlignment="Center" FontSize="12.5" />
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="#171A21" Padding="12">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Places" FontWeight="SemiBold" Margin="4,0,0,8" />
+                    <ListBox x:Name="PlacesList" Background="Transparent" BorderThickness="0" ItemTemplate="{StaticResource PlaceTemplate}"
+                             ItemContainerStyle="{StaticResource CompactItem}" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             SelectionChanged="OnPlaceSelected" AutomationProperties.Name="Places" />
+                    <Button x:Name="RecentButton" Content="Recent files" Style="{StaticResource ToolButton}" Click="OnRecentClick" Margin="0,12,0,0" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Column="1" Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <WrapPanel Grid.Row="0">
+                <Button x:Name="BackButton" Content="Back" Style="{StaticResource ToolButton}" Click="OnBackClick" />
+                <Button x:Name="ForwardButton" Content="Forward" Style="{StaticResource ToolButton}" Click="OnForwardClick" />
+                <Button x:Name="UpButton" Content="Up" Style="{StaticResource ToolButton}" Click="OnUpClick" />
+                <TextBox x:Name="SearchBox" Width="220" Padding="8,5" Margin="0,0,8,8" Background="#1D2129" Foreground="#E8EAEE"
+                         CaretBrush="#E8EAEE" BorderThickness="0" KeyDown="OnSearchKeyDown" VerticalContentAlignment="Center"
+                         ToolTip="Type a name and press Enter to search this folder and its subfolders. Esc clears."
+                         AutomationProperties.Name="Search files" />
+                <Button x:Name="ViewButton" Content="Grid view" Style="{StaticResource ToolButton}" Click="OnViewClick" />
+                <CheckBox x:Name="HiddenCheck" Content="Hidden files" Click="OnHiddenClick" VerticalAlignment="Center" Margin="4,0,14,8" />
+                <Button x:Name="RevealButton" Content="Show in Explorer" Style="{StaticResource ToolButton}" Click="OnRevealClick" />
+                <Button x:Name="TerminalButton" Content="Terminal here" Style="{StaticResource ToolButton}" Click="OnTerminalClick" />
+            </WrapPanel>
+
+            <WrapPanel x:Name="CrumbPanel" Grid.Row="1" Margin="0,0,0,10" />
+
+            <ListBox x:Name="FilesList" Grid.Row="2" Background="Transparent" BorderThickness="0"
+                     ItemContainerStyle="{StaticResource CompactItem}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     MouseDoubleClick="OnFileDoubleClick" KeyDown="OnFilesKeyDown" AutomationProperties.Name="Files" />
+
+            <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                <TextBlock x:Name="StatusText" Foreground="#E8EAEE" FontSize="12.5" TextWrapping="Wrap" />
+                <TextBlock Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap"
+                           Text="This window only browses and opens. Copy, move, rename and delete stay in Windows Explorer (use Show in Explorer)." />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

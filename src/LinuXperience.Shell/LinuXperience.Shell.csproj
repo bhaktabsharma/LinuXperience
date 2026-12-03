@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>LinuXperience</AssemblyName>
+    <RootNamespace>LinuXperience.Shell</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PlatformTarget>x64</PlatformTarget>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Lean runtime: no background GC thread, no tiered-PGO instrumentation overhead. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LinuXperience.Core\LinuXperience.Core.csproj" />
+    <ProjectReference Include="..\LinuXperience.Platform.Windows\LinuXperience.Platform.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built-in themes (theme.json + wallpaper) ship next to the executable, also in publish output. -->
+    <Content Include="..\..\themes\**\*.*" Link="themes\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <Content Include="..\..\cursors\**\*.*" Link="cursors\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\iconpacks\**\*.*" Link="iconpacks\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

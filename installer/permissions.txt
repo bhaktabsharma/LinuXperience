@@ -1,0 +1,19 @@
+What LinuXperience will and will not do
+
+It changes only YOUR Windows appearance settings, for your user account only:
+  - desktop wallpaper, light/dark mode, title-bar accent colour, mouse cursors
+  - optionally, a colour scheme for Windows Terminal (a small file you can remove)
+  - optionally, a dock and launcher window while the program is running
+
+Before the first change it saves your original settings, checks the saved copy by reading it back, and only then changes anything. "Turn off and restore Windows" puts them back, and the uninstaller does the same automatically. If a file already exists where LinuXperience wants to write (for example a Windows Terminal file), a verified copy is kept and put back later.
+
+It does NOT:
+  - ask for administrator rights
+  - install services, drivers or scheduled tasks
+  - add itself to Windows startup unless you tick that box during setup or later in the program
+  - modify Windows system files, the registry outside your own user settings, Windows Defender, Windows Firewall, SmartScreen or Windows Update
+  - download or run anything from the internet (setup does not download the .NET runtime for you either)
+  - delete your documents or files
+  - end any program other than its own, verified, running copy
+
+Uninstalling restores your original Windows settings first, then removes the program. You choose whether to keep or delete LinuXperience's own data (settings, imported themes, backups, logs, measurements). The default is to keep it, and deleting it asks for a second confirmation.

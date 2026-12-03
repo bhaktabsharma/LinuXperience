@@ -1,0 +1,16 @@
+<Window x:Class="LinuXperience.Shell.DockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LinuXperience dock" Width="480" Height="76"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True" Focusable="False"
+        Background="#14171D" Foreground="#E8EAEE" FontFamily="Segoe UI" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        MouseEnter="OnDockMouseEnter" MouseLeave="OnDockMouseLeave">
+    <DockPanel x:Name="Root" LastChildFill="True">
+        <StackPanel x:Name="ClusterPanel" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,12,0">
+            <TextBlock x:Name="BatteryText" Foreground="#8D96A5" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,14,0" />
+            <TextBlock x:Name="ClockText" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center" />
+        </StackPanel>
+        <StackPanel x:Name="ItemsHost" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </DockPanel>
+</Window>

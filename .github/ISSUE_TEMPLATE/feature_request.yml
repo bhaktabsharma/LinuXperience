@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+  - type: dropdown
+    id: reversible
+    attributes:
+      label: Does it change Windows settings?
+      description: Everything that changes Windows must be restorable by "Turn off".
+      options: ["No", "Yes, per-user settings", "Not sure"]
+  - type: textarea
+    id: cost
+    attributes:
+      label: Could it use CPU, memory or battery in the background?
+      description: The project avoids polling and resident work. Say what would trigger it.

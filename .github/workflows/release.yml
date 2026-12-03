@@ -1,0 +1,174 @@
+name: Release (unsigned)
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# STATUS: this workflow has NOT been run. It was written without access to GitHub Actions or a Windows machine.
+#
+# WHAT THIS IS: the release path used while signing is NOT enabled. It builds, tests and checks the installer on a clean Windows runner,
+# then creates a DRAFT PRE-RELEASE whose files, names and notes all say UNSIGNED. It never sees a signing secret.
+# An unsigned build is not trusted by Windows Smart App Control and may be blocked by it.
+#
+# HOW SIGNING IS TURNED ON: set the repository variable LX_SIGNING_ENABLED to 'true' and configure the 'release-signing' environment
+# (documentation/SIGNING.md). From then on this workflow's job is skipped and release-signed.yml makes the release, so one tag never
+# produces both an unsigned and a signed release.
+jobs:
+  release:
+    name: Build, test, check the installer, draft an UNSIGNED pre-release
+    if: ${{ vars.LX_SIGNING_ENABLED != 'true' }}
+    runs-on: windows-latest
+    permissions:
+      contents: write       # create the draft release
+      id-token: write       # build provenance (sigstore)
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: The tag must match the version in Directory.Build.props
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Select-Object -First 1
+          if ($env:TAG -ne "v$v") { throw "Tag $env:TAG does not match version $v." }
+          "VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Not pinned: Chocolatey installs the current Inno Setup 6. Pinning a version and its checksum is an open item (see SECURITY_AUDIT_V080.md).
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      # No -Release and no secrets: an UNSIGNED development build, named *-UNSIGNED and labelled by BUILD-INFO.txt.
+      # build.ps1 runs the tests through the real runner and stops unless they were discovered and passed.
+      - name: Build, test, package (UNSIGNED)
+        shell: pwsh
+        run: |
+          ./scripts/build.ps1 -Configuration Release -SelfContained *>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) { throw 'Build script failed.' }
+          Copy-Item build.log "artifacts/LinuXperience-v$env:VERSION-BuildLog.txt"
+
+      # Version 6.3.2 is the latest tag of the tool's repository when this was written. NOT VERIFIED: confirm the NuGet package and flags on first run.
+      - name: Software Bill of Materials (CycloneDX)
+        shell: pwsh
+        run: |
+          dotnet tool install --global CycloneDX --version 6.3.2
+          dotnet cyclonedx LinuXperience.sln --output artifacts --filename "LinuXperience-v$env:VERSION-SBOM.json" --json
+          if (-not (Test-Path "artifacts/LinuXperience-v$env:VERSION-SBOM.json")) { throw 'SBOM was not produced.' }
+
+      # Best effort: the previous release's self-contained installer, for the real upgrade check. If there is none, the check is reported as SKIPPED.
+      - name: Fetch the previous release's installer (for the upgrade check)
+        id: previous
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          THIS_TAG: ${{ github.ref_name }}
+        run: |
+          New-Item -ItemType Directory previous -Force | Out-Null
+          $found = ''
+          $tags = @(gh release list --exclude-drafts --exclude-pre-releases --limit 5 --json tagName --jq '.[].tagName' 2>$null)
+          foreach ($t in $tags) {
+            if (-not $t -or $t -eq $env:THIS_TAG) { continue }
+            gh release download $t --pattern '*Setup-SelfContained*.exe' --dir previous 2>$null
+            $f = Get-ChildItem previous -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($f) { $found = $f.FullName; Write-Host "Previous installer: $($f.Name) from $t"; break }
+          }
+          if (-not $found) { Write-Host '::notice::No previous release installer was found. The upgrade-from-previous check will be reported as SKIPPED.' }
+          "path=$found" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # Installs, starts, upgrades, uninstalls and purges on this disposable runner. SKIPPED checks are reported as skipped, never as passed.
+      - name: Release checks (install, startup, upgrade, uninstall, restore, file preservation)
+        shell: pwsh
+        env:
+          PREVIOUS_INSTALLER: ${{ steps.previous.outputs.path }}
+        run: |
+          ./scripts/release-checks.ps1 -Installer "artifacts/installer/LinuXperience-v$env:VERSION-Setup-SelfContained-UNSIGNED.exe" -PreviousInstaller $env:PREVIOUS_INSTALLER
+
+      - name: Collect the evidence and write the release notes
+        shell: pwsh
+        run: |
+          Copy-Item artifacts/test-results/junit.xml "artifacts/LinuXperience-v$env:VERSION-TestResults.xml"
+          Copy-Item artifacts/release-checks/release-checks.json "artifacts/LinuXperience-v$env:VERSION-ReleaseChecks.json"
+          $status = Get-Content artifacts/BUILD_STATUS.json -Raw | ConvertFrom-Json
+          $t = $status.tests
+          $lines = @(
+            '## UNSIGNED build - not a signed release',
+            '',
+            'These files are **not code-signed**. Windows Smart App Control and other application-control policies may block them, and Windows SmartScreen may warn. Do not treat this as a trusted release.',
+            'A signed release is made only by the signed release workflow (see documentation/SIGNING.md and documentation/SMART_APP_CONTROL.md).',
+            '',
+            ('Automated tests on a clean Windows runner: discovered {0}, passed {1}, failed {2}, skipped {3}.' -f $t.discovered, $t.passed, $t.failed, $t.skipped),
+            'Installer checks (install, startup, upgrade, uninstall, restore): see LinuXperience-v' + $env:VERSION + '-ReleaseChecks.json. Skipped checks were not run.',
+            'Verify downloads with SHA256SUMS.txt. The checksums only prove that a file was not changed after the build.',
+            ''
+          )
+          $lines -join "`n" | Set-Content -LiteralPath artifacts/RELEASE_NOTES.md -Encoding utf8
+
+      - name: Validate the release files
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $v = $env:VERSION
+          $need = @("LinuXperience-v$v-Portable-UNSIGNED.zip", "LinuXperience-v$v-Source.zip",
+                    "installer/LinuXperience-v$v-Setup-UNSIGNED.exe", "installer/LinuXperience-v$v-Setup-SelfContained-UNSIGNED.exe",
+                    "SHA256SUMS.txt", "SIGNING_STATUS.txt", "BUILD_STATUS.json", "RELEASE_NOTES.md",
+                    "LinuXperience-v$v-SBOM.json", "LinuXperience-v$v-TestResults.xml", "LinuXperience-v$v-ReleaseChecks.json")
+          foreach ($n in $need) {
+            $p = Join-Path artifacts $n
+            if (-not (Test-Path $p)) { throw "Missing release file: $n" }
+            if ((Get-Item $p).Length -le 0) { throw "Empty release file: $n" }
+          }
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "artifacts/LinuXperience-v$v-Portable-UNSIGNED.zip"))
+          try {
+            if (-not ($zip.Entries | Where-Object { $_.Name -eq 'LinuXperience.exe' })) { throw 'Portable zip has no LinuXperience.exe.' }
+            if (-not ($zip.Entries | Where-Object { $_.Name -eq 'BUILD-INFO.txt' })) { throw 'Portable zip has no BUILD-INFO.txt.' }
+          } finally { $zip.Dispose() }
+          if ((Get-Item "artifacts/installer/LinuXperience-v$v-Setup-UNSIGNED.exe").Length -lt 1MB) { throw 'Setup is suspiciously small.' }
+          $status = Get-Content artifacts/BUILD_STATUS.json -Raw | ConvertFrom-Json
+          if ($status.signed) { throw 'BUILD_STATUS says signed, but this is the unsigned path.' }
+          if ($status.tests.status -ne 'passed' -or $status.tests.discovered -le 0) { throw 'The recorded test result is not a pass.' }
+          Get-Content artifacts/SIGNING_STATUS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-evidence-unsigned
+          path: |
+            artifacts/test-results
+            artifacts/release-checks
+            artifacts/BUILD_STATUS.json
+            artifacts/SIGNING_STATUS.txt
+          if-no-files-found: warn
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            artifacts/LinuXperience-v*.zip
+            artifacts/installer/LinuXperience-v*.exe
+
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          draft: true
+          prerelease: true
+          name: ${{ github.ref_name }} (UNSIGNED build)
+          body_path: artifacts/RELEASE_NOTES.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/LinuXperience-v*-Portable-UNSIGNED.zip
+            artifacts/LinuXperience-v*-Source.zip
+            artifacts/installer/LinuXperience-v*-UNSIGNED.exe
+            artifacts/SHA256SUMS.txt
+            artifacts/SIGNING_STATUS.txt
+            artifacts/BUILD_STATUS.json
+            artifacts/LinuXperience-v*-SBOM.json
+            artifacts/LinuXperience-v*-BuildLog.txt
+            artifacts/LinuXperience-v*-TestResults.xml
+            artifacts/LinuXperience-v*-ReleaseChecks.json

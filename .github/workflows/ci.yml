@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every third-party action is pinned to a full commit SHA (the tag is in the comment).
+# The five SHAs below were re-checked against the upstream tags with `git ls-remote` on 2026-12-01 (annotated tags dereferenced).
+# Re-verify them against the upstream releases before relying on them, and update them with a reviewed pull request.
+#
+# This workflow builds DEVELOPMENT builds. It has no access to any signing secret (it uses no secret of any kind) and its output is labelled
+# UNSIGNED. Signed releases are made only by release-signed.yml. A pull request can therefore never sign anything.
+jobs:
+  windows:
+    name: Build, analyse, test and publish an UNSIGNED development build (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45   # a hung test or tool must not hold the runner for the 6-hour default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Show toolchain
+        run: dotnet --info
+      - name: Build (warnings from the security analyzers fail the build)
+        run: dotnet build LinuXperience.sln -c Release
+      - name: Formatting (portable projects)
+        run: |
+          dotnet format whitespace src/LinuXperience.Core --verify-no-changes
+          dotnet format whitespace tests/LinuXperience.Tests --verify-no-changes
+      - name: Vulnerable NuGet packages (direct and transitive)
+        shell: pwsh
+        run: |
+          dotnet list LinuXperience.sln package --vulnerable --include-transitive 2>&1 | Tee-Object vulnerable.txt
+          if (Select-String -Path vulnerable.txt -Pattern 'has the following vulnerable packages' -Quiet) { throw 'A vulnerable package was found.' }
+      # The tests run on this clean, GitHub-hosted runner, which does not enforce Smart App Control. Four independent guards keep a bad run from
+      # being reported as a pass: (1) --list must succeed first (no duplicate or blank name, no suite that crashes while registering, at least one test);
+      # (2) the run's exit code fails the step (failures, no tests, nothing passed, or ANY skip: --max-skipped 0, so the PowerShell self-test under
+      # both PowerShell 7 and Windows PowerShell 5.1 really ran); (3) verify-test-results.ps1 cross-checks summary.json, junit.xml and the --list
+      # count; (4) the results are uploaded even when the job failed. A blocked or incomplete run therefore fails the job; it is never a green tick.
+      - name: List the tests (discovery must succeed and match the run)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory artifacts/test-results -Force | Out-Null
+          dotnet run --project tests/LinuXperience.Tests -c Release --no-build -- --list > artifacts/test-results/list.txt
+          $listExit = $LASTEXITCODE
+          Get-Content artifacts/test-results/list.txt | Select-Object -Last 5
+          if ($listExit -ne 0) { throw "Test discovery failed (exit code $listExit): a duplicate or blank test name, a suite that crashed while registering, or no tests at all." }
+      - name: Test (discovered, passed, failed, skipped)
+        shell: pwsh
+        run: |
+          dotnet run --project tests/LinuXperience.Tests -c Release --no-build -- --label Windows --max-skipped 0 --results artifacts/test-results/junit.xml --summary-json artifacts/test-results/summary.json --summary-md artifacts/test-results/summary.md
+          $testExit = $LASTEXITCODE
+          if (Test-Path artifacts/test-results/summary.md) { Get-Content artifacts/test-results/summary.md | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 }
+          if ($testExit -ne 0) { throw "The test run failed or did not complete (exit code $testExit). See the summary above." }
+      - name: Verify the result files agree with each other and with the run
+        shell: pwsh
+        run: ./scripts/verify-test-results.ps1 -ResultsDir artifacts/test-results -MaxSkipped 0 -RequireList
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results-windows
+          path: artifacts/test-results
+          if-no-files-found: error
+      - name: Publish (framework-dependent, win-x64)
+        run: |
+          dotnet publish src/LinuXperience.Shell -c Release -r win-x64 --self-contained false -o artifacts/publish
+          dotnet publish src/LinuXperience.BatteryBench -c Release -r win-x64 --self-contained false -o artifacts/publish
+      - name: Label the build as an unsigned development build
+        shell: pwsh
+        run: |
+          . ./scripts/lib/signing.ps1
+          $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version | Select-Object -First 1
+          Write-LxBuildInfo -Directory artifacts/publish -Version $v -Channel development -Signing unsigned -Commit $env:GITHUB_SHA
+          Get-Content artifacts/publish/BUILD-INFO.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LinuXperience-win-x64-UNSIGNED-development-build
+          path: artifacts/publish
+          if-no-files-found: error
+
+  portable-core:
+    name: Portable core tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build tests (portable core only)
+        run: dotnet build tests/LinuXperience.Tests -c Release
+      # Same guards as the Windows job. Exactly one test is expected to be skipped here: the PowerShell self-test under Windows PowerShell 5.1,
+      # which exists only on Windows (--max-skipped 1). The same self-test runs under PowerShell 7 (preinstalled on the Ubuntu runner image);
+      # if that host were ever missing, the skip count would reach 2 and this job would fail instead of silently passing.
+      - name: List the tests (discovery must succeed and match the run)
+        shell: bash
+        run: |
+          mkdir -p artifacts/test-results
+          dotnet run --project tests/LinuXperience.Tests -c Release --no-build -- --list > artifacts/test-results/list.txt || { cat artifacts/test-results/list.txt; echo "Test discovery failed: a duplicate or blank test name, a suite that crashed while registering, or no tests at all."; exit 1; }
+          tail -n 5 artifacts/test-results/list.txt
+      - name: Run tests (discovered, passed, failed, skipped)
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet run --project tests/LinuXperience.Tests -c Release --no-build -- --label Linux --max-skipped 1 --results artifacts/test-results/junit.xml --summary-json artifacts/test-results/summary.json --summary-md artifacts/test-results/summary.md
+          test_exit=$?
+          if [ -f artifacts/test-results/summary.md ]; then cat artifacts/test-results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+          exit "$test_exit"
+      - name: Verify the result files agree with each other and with the run
+        shell: pwsh
+        run: ./scripts/verify-test-results.ps1 -ResultsDir artifacts/test-results -MaxSkipped 1 -RequireList
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-results-linux
+          path: artifacts/test-results
+          if-no-files-found: error

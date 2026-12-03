@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-light",
+  "name": "Linux Light",
+  "cursors": {
+    "Arrow": "arrow.cur",
+    "Hand": "hand.cur",
+    "IBeam": "ibeam.cur",
+    "Crosshair": "crosshair.cur"
+  }
+}

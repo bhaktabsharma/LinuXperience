@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>LinuXperience.Platform.Windows</RootNamespace>
+    <AssemblyName>LinuXperience.Platform.Windows</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LinuXperience.Core\LinuXperience.Core.csproj" />
+  </ItemGroup>
+</Project>

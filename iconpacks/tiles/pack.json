@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "tiles",
+  "name": "Tiles",
+  "categories": {
+    "Internet": "internet.png",
+    "Development": "development.png",
+    "Media": "media.png",
+    "Office": "office.png",
+    "Games": "games.png",
+    "Utilities": "utilities.png",
+    "System": "system.png",
+    "Other": "other.png"
+  },
+  "apps": {}
+}

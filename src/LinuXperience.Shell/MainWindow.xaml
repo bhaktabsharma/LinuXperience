@@ -1,0 +1,154 @@
+<Window x:Class="LinuXperience.Shell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LinuXperience" Width="740" Height="800" MinWidth="620" MinHeight="640"
+        WindowStartupLocation="CenterScreen" Background="#12151B" Foreground="#E8EAEE"
+        FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Closing="OnWindowClosing">
+    <Window.Resources>
+
+        <DataTemplate x:Key="ThemeItemTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="96" Height="54" CornerRadius="3" Background="#0B0D11" Margin="0,0,14,0">
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#E8EAEE" />
+                    <TextBlock Text="{Binding Subtitle}" Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock Text="{Binding ModeLabel}" Foreground="#8D96A5" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Ellipse Width="14" Height="14" Fill="{Binding AccentBrush}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+    </Window.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="28,24,28,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="LinuXperience" FontSize="28" FontWeight="SemiBold" />
+            <TextBlock Text="Give Windows a Linux-inspired look. Turn it off and everything goes back."
+                       Foreground="#8D96A5" TextWrapping="Wrap" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Background="#1A1E26" CornerRadius="10" Padding="16" Margin="0,0,0,20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="StatusDot" Grid.Column="0" Width="12" Height="12" Fill="#8D96A5"
+                         VerticalAlignment="Top" Margin="0,6,12,0" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="StatusTitle" Text="Windows is using your original look" FontWeight="SemiBold" />
+                    <TextBlock x:Name="StatusDetail" Foreground="#8D96A5" TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="2" Text="Theme" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
+
+        <ListBox x:Name="ThemeList" Grid.Row="3" Background="Transparent" BorderThickness="0"
+                 ItemTemplate="{StaticResource ThemeItemTemplate}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                 AutomationProperties.Name="Themes" Margin="0,0,0,12" />
+
+        <StackPanel Grid.Row="4" Margin="0,0,0,14">
+            <TextBlock Text="Performance mode" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <RadioButton x:Name="ModeUltra" Tag="UltraLight" GroupName="Mode" Click="OnModeClick" Margin="0,0,0,8">
+                <StackPanel Margin="6,0,0,0">
+                    <TextBlock Text="Ultra Light" FontWeight="SemiBold" />
+                    <TextBlock Text="No effects or transparency. Lowest resource use." Foreground="#8D96A5" FontSize="12.5" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ModeBalanced" Tag="Balanced" GroupName="Mode" Click="OnModeClick" Margin="0,0,0,8">
+                <StackPanel Margin="6,0,0,0">
+                    <TextBlock Text="Balanced" FontWeight="SemiBold" />
+                    <TextBlock Text="Light animations and optional transparency." Foreground="#8D96A5" FontSize="12.5" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ModePremium" Tag="PremiumVisual" GroupName="Mode" Click="OnModeClick" Margin="0,0,0,8">
+                <StackPanel Margin="6,0,0,0">
+                    <TextBlock Text="Premium Visual" FontWeight="SemiBold" />
+                    <TextBlock Text="Richer animations, blur and widgets." Foreground="#8D96A5" FontSize="12.5" />
+                </StackPanel>
+            </RadioButton>
+            <TextBlock x:Name="RecommendationText" Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <TextBlock Text="Your choice is saved now. The dock and launcher will use it when they arrive."
+                       Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+            <TextBlock x:Name="PowerNowText" Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+
+            <TextBlock Text="Dock and launcher" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10" />
+            <CheckBox x:Name="DockCheck" Content="Show the dock while LinuXperience is running" Click="OnDockCheckClick" Margin="0,0,0,8" />
+            <CheckBox x:Name="StartupCheck" Content="Start the dock when I sign in to Windows" Click="OnStartupClick" Margin="0,0,0,2" />
+            <TextBlock Text="Adds one entry to your own Windows startup list (this user only). Untick to remove it; uninstalling removes it too."
+                       Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="22,0,0,8" />
+            <WrapPanel Margin="22,0,0,8">
+                <TextBlock Text="Position" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#8D96A5" />
+                <RadioButton x:Name="DockBottom" Tag="bottom" GroupName="DockPos" Content="Bottom" Click="OnDockPositionClick" Margin="0,0,12,0" />
+                <RadioButton x:Name="DockTop" Tag="top" GroupName="DockPos" Content="Top" Click="OnDockPositionClick" Margin="0,0,12,0" />
+                <RadioButton x:Name="DockLeft" Tag="left" GroupName="DockPos" Content="Left" Click="OnDockPositionClick" Margin="0,0,12,0" />
+                <RadioButton x:Name="DockRight" Tag="right" GroupName="DockPos" Content="Right" Click="OnDockPositionClick" />
+            </WrapPanel>
+            <WrapPanel Margin="22,0,0,8">
+                <TextBlock Text="Icon size" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#8D96A5" />
+                <Slider x:Name="DockSizeSlider" Minimum="24" Maximum="72" Value="48" TickFrequency="4" IsSnapToTickEnabled="True"
+                        Width="180" VerticalAlignment="Center" ValueChanged="OnDockSizeChanged" AutomationProperties.Name="Dock icon size" />
+                <CheckBox x:Name="DockAutoHideCheck" Content="Auto-hide" Click="OnDockAutoHideClick" VerticalAlignment="Center" Margin="20,0,0,0" />
+                <Button x:Name="DockThemeButton" Content="Use theme settings" Style="{StaticResource SecondaryButton}" Click="OnDockThemeClick" Margin="20,0,0,0" Padding="12,5" />
+            </WrapPanel>
+            <TextBlock Text="Press Ctrl+Alt+Space to open the launcher while the dock is running. The dock sits beside the Windows taskbar and does not replace it."
+                       Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0" />
+
+            <TextBlock Text="Icons and window tiling" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10" />
+            <WrapPanel Margin="0,0,0,8">
+                <TextBlock Text="Dock and launcher icons" VerticalAlignment="Center" Margin="0,0,12,0" Foreground="#8D96A5" />
+                <RadioButton x:Name="IconWindows" Tag="" GroupName="IconPack" Content="Windows icons" Click="OnIconPackClick" Margin="0,0,12,0" />
+                <RadioButton x:Name="IconTiles" Tag="tiles" GroupName="IconPack" Content="Tiles" Click="OnIconPackClick" />
+            </WrapPanel>
+            <CheckBox x:Name="TilingCheck" Content="Window tiling hotkeys while the dock is running" Click="OnTilingClick" Margin="0,0,0,4" />
+            <TextBlock Text="Ctrl+Alt+Left/Right/Up/Down = halves, U/I/J/K = quarters, Enter = maximize, C = centre. Windows' own Win+Arrow snapping is not changed."
+                       Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="22,0,0,0" />
+
+            <TextBlock Text="Terminal" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10" />
+            <WrapPanel>
+                <Button x:Name="TerminalApplyButton" Content="Style Windows Terminal" Style="{StaticResource SecondaryButton}" Click="OnTerminalApplyClick" />
+                <Button x:Name="TerminalRemoveButton" Content="Remove terminal style" Style="{StaticResource SecondaryButton}" Click="OnTerminalRemoveClick" />
+            </WrapPanel>
+            <TextBlock Text="Adds the selected theme's colour scheme through a Windows Terminal fragment file; your own settings.json is not edited. WSL distributions already installed are styled too; nothing is installed."
+                       Foreground="#8D96A5" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,0" />
+        </StackPanel>
+
+        <WrapPanel Grid.Row="5" Orientation="Horizontal">
+            <Button x:Name="ApplyButton" Content="Turn on" Style="{StaticResource PrimaryButton}" Click="OnApplyClick"
+                    AutomationProperties.Name="Turn on the selected theme" />
+            <Button x:Name="RestoreButton" Content="Turn off and restore Windows" Style="{StaticResource SecondaryButton}" Click="OnRestoreClick" />
+            <Button x:Name="ImportButton" Content="Import theme…" Style="{StaticResource SecondaryButton}" Click="OnImportClick" />
+            <Button x:Name="ExportButton" Content="Export theme…" Style="{StaticResource SecondaryButton}" Click="OnExportClick" />
+            <Button x:Name="FilesButton" Content="Files…" Style="{StaticResource SecondaryButton}" Click="OnFilesClick" />
+            <Button x:Name="LauncherButton" Content="Open launcher" Style="{StaticResource SecondaryButton}" Click="OnLauncherClick" />
+            <Button x:Name="PowerButton" Content="Power and performance…" Style="{StaticResource SecondaryButton}" Click="OnPowerClick" />
+        </WrapPanel>
+
+        <TextBlock x:Name="MessageText" Grid.Row="6" Foreground="#8D96A5" TextWrapping="Wrap" MinHeight="40"
+                   AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+    </ScrollViewer>
+</Window>

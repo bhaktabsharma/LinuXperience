@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "minimal-linux",
+  "name": "Minimal Linux",
+  "description": "Quiet light grey. Almost nothing on screen.",
+  "author": "LinuXperience",
+  "order": 60,
+  "mode": "light",
+  "accent": "#6C7A89",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFit": "fill",
+  "iconPack": "",
+  "cursorPack": "linux-light",
+  "dock": {
+    "position": "bottom",
+    "iconSize": 40,
+    "opacity": 0.9,
+    "autoHide": false,
+    "style": "centered"
+  },
+  "typography": {
+    "uiFont": "Segoe UI",
+    "monoFont": "Cascadia Mono",
+    "uiSize": 14
+  }
+}

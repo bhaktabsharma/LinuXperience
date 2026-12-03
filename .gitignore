@@ -1,0 +1,23 @@
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.tmp
+__pycache__/
+# Signing material must never be committed: keys and certificate passwords live in CI secrets only (documentation/SIGNING.md).
+*.pfx
+*.p12
+*.pvk
+*.snk
+*.key
+*.jks
+*.keystore
+
+# Additional private material and environment files
+*.pem
+.env
+.env.*
+!.env.example
+secrets/

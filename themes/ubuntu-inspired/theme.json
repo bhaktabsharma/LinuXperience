@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "ubuntu-inspired",
+  "name": "Ubuntu-inspired",
+  "description": "Aubergine and warm orange with a left-side dock.",
+  "author": "LinuXperience",
+  "order": 20,
+  "mode": "dark",
+  "accent": "#E95420",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFit": "fill",
+  "iconPack": "",
+  "cursorPack": "linux-dark",
+  "dock": {
+    "position": "left",
+    "iconSize": 48,
+    "opacity": 0.9,
+    "autoHide": false,
+    "style": "centered"
+  },
+  "typography": {
+    "uiFont": "Segoe UI",
+    "monoFont": "Cascadia Mono",
+    "uiSize": 14
+  }
+}

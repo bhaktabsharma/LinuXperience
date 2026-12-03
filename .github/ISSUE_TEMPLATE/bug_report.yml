@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work, or Windows did not return to normal
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If Windows looks wrong right now, run `LinuXperience.exe --restore` first. Your original settings are also saved in `%LOCALAPPDATA%\LinuXperience\backup`.
+  - type: input
+    id: version
+    attributes:
+      label: LinuXperience version
+      placeholder: "0.8.0 (installer or portable)"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      placeholder: "Windows 11 23H2 (22631)"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Select theme ...  2. Click Turn on ..."
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup
+      description: Laptop or desktop, number of monitors and display scaling, whether the dock was on, Windows taskbar position.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: "Paste the end of %LOCALAPPDATA%\\LinuXperience\\linuxperience.log. It contains no personal files or credentials."
+      render: text
