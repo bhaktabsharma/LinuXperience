@@ -41,7 +41,7 @@ public static class DirectoryLister
 {
     public const int MaxEntries = 3000;
 
-    /// <summary>Folders first, then files, each sorted by name. Hidden and system items are skipped unless asked for.</summary>
+    /// <summary>Folders first, then files, each sorted by name. Hidden, system, and dot-prefixed items are skipped unless asked for.</summary>
     public static (IReadOnlyList<FileEntry> Entries, string? Error) List(string dir, bool showHidden)
     {
         try
@@ -54,7 +54,7 @@ public static class DirectoryLister
                 try
                 {
                     var attrs = fsi.Attributes;
-                    if (!showHidden && (attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                    if (!showHidden && ((attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0 || fsi.Name.StartsWith('.'))) continue;
                     var isDir = (attrs & FileAttributes.Directory) != 0;
                     entries.Add(new FileEntry(fsi.Name, fsi.FullName, isDir, isDir ? 0 : (fsi as FileInfo)?.Length ?? 0, fsi.LastWriteTimeUtc));
                     if (entries.Count >= MaxEntries) break;
@@ -128,6 +128,7 @@ public static class FileSearch
             foreach (var fsi in new DirectoryInfo(root).EnumerateFileSystemInfos("*", options))
             {
                 cancel.ThrowIfCancellationRequested();
+                if (HasDotSegment(root, fsi.FullName)) continue;
                 if (!fsi.Name.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
                 var isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
                 results.Add(new FileEntry(fsi.Name, fsi.FullName, isDir, isDir ? 0 : (fsi as FileInfo)?.Length ?? 0, fsi.LastWriteTimeUtc));
@@ -137,6 +138,14 @@ public static class FileSearch
         catch (OperationCanceledException) { throw; }
         catch (Exception) { /* return what was found */ }
         return results.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static bool HasDotSegment(string root, string fullPath)
+    {
+        var relative = Path.GetRelativePath(root, fullPath);
+        foreach (var part in relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            if (part.StartsWith('.')) return true;
+        return false;
     }
 }
 
@@ -171,6 +180,9 @@ public enum BrowserView { List, Grid }
 /// <summary>Navigation state of the file browser window: current folder, back/forward history, view mode, hidden files.</summary>
 public sealed class FileBrowserModel
 {
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly List<string> _history = new();
     private int _index = -1;
 
@@ -186,13 +198,20 @@ public sealed class FileBrowserModel
 
     public bool NavigateTo(string path)
     {
-        if (!Directory.Exists(path)) { Message = "This folder does not exist."; return false; }
-        if (_index >= 0 && string.Equals(_history[_index], path, StringComparison.OrdinalIgnoreCase)) { Load(path); return true; }
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) { Message = "This folder does not exist."; return false; }
+        var normalized = NormalizePath(path);
+        if (_index >= 0 && string.Equals(_history[_index], normalized, PathComparison)) { Load(normalized); return true; }
         if (_index < _history.Count - 1) _history.RemoveRange(_index + 1, _history.Count - _index - 1);
-        _history.Add(path);
+        _history.Add(normalized);
         _index = _history.Count - 1;
-        Load(path);
+        Load(normalized);
         return true;
+    }
+
+    private static string NormalizePath(string path)
+    {
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
+        catch (Exception) { return path; }
     }
 
     public bool Back() { if (!CanGoBack) return false; _index--; Load(_history[_index]); return true; }

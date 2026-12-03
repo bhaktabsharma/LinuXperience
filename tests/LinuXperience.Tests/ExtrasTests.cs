@@ -188,6 +188,47 @@ public static class ExtrasTests
             T.True(DirectoryLister.List(Path.Combine(d, "nope"), false).Error is not null);
         });
 
+        T.Run("DirectoryLister and FileSearch: dot-prefixed files and folders are hidden by default on every OS, shown when requested, and Windows Hidden/System attributes are respected", () =>
+        {
+            var d = T.TempDir();
+            Directory.CreateDirectory(Path.Combine(d, ".dotdir"));
+            File.WriteAllText(Path.Combine(d, ".dotdir", "report-inside.txt"), "x");
+            File.WriteAllText(Path.Combine(d, ".dotreport.txt"), "x");
+            File.WriteAllText(Path.Combine(d, "visible-report.txt"), "x");
+            if (OperatingSystem.IsWindows())
+            {
+                var hiddenAttr = Path.Combine(d, "attr-hidden-report.txt");
+                File.WriteAllText(hiddenAttr, "x");
+                File.SetAttributes(hiddenAttr, FileAttributes.Hidden);
+                var sysAttr = Path.Combine(d, "attr-system-report.txt");
+                File.WriteAllText(sysAttr, "x");
+                File.SetAttributes(sysAttr, FileAttributes.System);
+            }
+
+            var (defaultEntries, _) = DirectoryLister.List(d, false);
+            T.Eq("visible-report.txt", string.Join(",", defaultEntries.Select(e => e.Name)), "dot-prefixed and hidden/system entries are excluded when showHidden=false");
+
+            var (allEntries, _) = DirectoryLister.List(d, true);
+            T.True(allEntries.Any(e => e.Name == ".dotdir" && e.IsDirectory), "dot-prefixed folder shown when showHidden=true");
+            T.True(allEntries.Any(e => e.Name == ".dotreport.txt" && !e.IsDirectory), "dot-prefixed file shown when showHidden=true");
+            if (OperatingSystem.IsWindows())
+            {
+                T.True(allEntries.Any(e => e.Name == "attr-hidden-report.txt"), "Windows Hidden file shown when showHidden=true");
+                T.True(allEntries.Any(e => e.Name == "attr-system-report.txt"), "Windows System file shown when showHidden=true");
+            }
+
+            var searchResults = FileSearch.Search(d, "report", true, 50);
+            T.Eq("visible-report.txt", string.Join(",", searchResults.Select(e => e.Name)), "FileSearch skips dot-prefixed files/folders and hidden/system files");
+
+            var model = new FileBrowserModel();
+            T.True(model.NavigateTo(d));
+            T.Eq("visible-report.txt", string.Join(",", model.Entries.Select(e => e.Name)));
+            model.SetShowHidden(true);
+            T.True(model.Entries.Any(e => e.Name == ".dotdir") && model.Entries.Any(e => e.Name == ".dotreport.txt"));
+            model.SetShowHidden(false);
+            T.Eq("visible-report.txt", string.Join(",", model.Entries.Select(e => e.Name)));
+        });
+
         T.Run("FileSearch: case-insensitive, recursive option, cap, cancellation, bad root", () =>
         {
             var d = T.TempDir(); Directory.CreateDirectory(Path.Combine(d, "sub", "deep"));
@@ -224,6 +265,53 @@ public static class ExtrasTests
             T.True(m.NavigateTo(Path.Combine(root, "a")) && m.Up()); T.Eq(root, m.CurrentPath);
             File.WriteAllText(Path.Combine(root, ".h"), ""); m.Refresh(); T.True(!m.Entries.Any(e => e.Name == ".h")); m.SetShowHidden(true); T.True(m.Entries.Any(e => e.Name == ".h"));
             m.ShowList(new[] { new FileEntry("r", "r", false, 1, DateTime.UtcNow) }, "search"); T.Eq(1, m.Entries.Count); T.Eq(root, m.CurrentPath);
+        });
+
+        T.Run("FileBrowserModel: path normalization and OS-appropriate case semantics", () =>
+        {
+            var root = T.TempDir();
+            var dirA = Path.Combine(root, "Alpha");
+            var dirB = Path.Combine(dirA, "Beta");
+            Directory.CreateDirectory(dirB);
+
+            var m = new FileBrowserModel();
+            T.True(m.NavigateTo(root));
+            T.True(m.NavigateTo(dirA));
+            T.True(m.NavigateTo(dirB));
+            T.True(m.CanGoBack && !m.CanGoForward);
+
+            // Trailing separator for the current folder must not create a duplicate history entry.
+            T.True(m.NavigateTo(dirB + Path.DirectorySeparatorChar));
+            T.Eq(dirB, m.CurrentPath);
+            T.True(m.Back());
+            T.Eq(dirA, m.CurrentPath);
+            T.True(m.Forward());
+            T.Eq(dirB, m.CurrentPath);
+
+            // Up navigation and missing folder refusal.
+            T.True(m.Up());
+            T.Eq(dirA, m.CurrentPath);
+            T.True(!m.NavigateTo(Path.Combine(root, "does-not-exist")) && m.Message is not null);
+            T.Eq(dirA, m.CurrentPath);
+
+            if (OperatingSystem.IsWindows())
+            {
+                // On Windows, differing case for the same folder must not push a new history entry.
+                var upperA = Path.Combine(root, "ALPHA");
+                T.True(m.NavigateTo(upperA));
+                T.True(m.Back());
+                T.Eq(dirB, m.CurrentPath, "Windows path comparison is case-insensitive");
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                // On Linux, 'alpha' and 'Alpha' are distinct directories.
+                var lowerA = Path.Combine(root, "alpha");
+                Directory.CreateDirectory(lowerA);
+                T.True(m.NavigateTo(lowerA));
+                T.Eq(lowerA, m.CurrentPath);
+                T.True(m.Back());
+                T.Eq(dirA, m.CurrentPath, "Linux path comparison is case-sensitive");
+            }
         });
     }
 }
